@@ -44,11 +44,12 @@
       <div class="row">
         <label>From<input type="date" id="from"></label>
         <label>To<input type="date" id="to"></label>
-        <label>খুঁজুন<input type="search" id="search" placeholder="Party, Part, Item..."></label>
+        <label>খুঁজুন<input type="search" id="search" placeholder="Party, Brand, Part..."></label>
         <label>Report Type
           <select id="type">
             <option value="detail">Details</option>
             <option value="party">Party wise</option>
+            <option value="brand">Brand wise</option>
             <option value="part">Part wise</option>
           </select>
         </label>
@@ -86,8 +87,8 @@
     const json = await res.json();
     if (!json.ok) throw new Error(json.error);
     data = json.items.map(x => {
-      const [date, code, name, part, item, model, qty] = x.values;
-      return { date, code, name, part, item, model, qty: Number(qty) || 0 };
+      const [date, code, name, brand, part, item, model, qty] = x.values;
+      return { date, code, name, brand, part, item, model, qty: Number(qty) || 0 };
     });
     $("note").textContent = data.length >= 20000 ? "সতর্কতা: শুধু শেষ " + data.length + "টা row দেখানো হচ্ছে" : "";
     render();
@@ -111,17 +112,19 @@
     const q = $("search").value.trim().toLowerCase();
     const rows = data.filter(r =>
       (!from || r.date >= from) && (!to || r.date <= to) &&
-      [r.code, r.name, r.part, r.item, r.model].join(" ").toLowerCase().includes(q));
+      [r.code, r.name, r.brand, r.part, r.item, r.model].join(" ").toLowerCase().includes(q));
 
     const type = $("type").value;
     if (type === "party") {
       table = [["Party Code", "Party Name", "Total Line", "Total Qty"], ...group(rows, "code", ["code", "name"])];
+    } else if (type === "brand") {
+      table = [["Brand Name", "Total Line", "Total Qty"], ...group(rows, "brand", ["brand"])];
     } else if (type === "part") {
-      table = [["Part Number", "Item Name", "Model", "Total Line", "Total Qty"], ...group(rows, "part", ["part", "item", "model"])];
+      table = [["Brand", "Part Number", "Item Name", "Model", "Total Line", "Total Qty"], ...group(rows, "part", ["brand", "part", "item", "model"])];
     } else {
-      table = [["Date", "Party Code", "Party Name", "Part Number", "Item Name", "Model", "Qty"],
+      table = [["Date", "Party Code", "Party Name", "Brand", "Part Number", "Item Name", "Model", "Qty"],
         ...rows.slice().sort((a, b) => b.date.localeCompare(a.date))
-              .map(r => [r.date, r.code, r.name, r.part, r.item, r.model, r.qty])];
+              .map(r => [r.date, r.code, r.name, r.brand, r.part, r.item, r.model, r.qty])];
     }
 
     $("head").innerHTML = "";
