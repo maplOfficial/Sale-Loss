@@ -37,7 +37,7 @@
   .actions input { width: auto; }
   dialog { width: min(1000px, 96vw); max-height: 90vh; margin: auto; border: 0; border-radius: 10px; padding: 16px; }
   dialog::backdrop { background: rgba(0,0,0,.5); }
-  #itemRows input { min-width: 90px; padding: 6px; }
+  #itemRows input, #catRows input { min-width: 90px; padding: 6px; }
   [hidden] { display: none !important; }
   @media print { header button, .actions, .del, dialog { display: none !important; } body { background: #fff; } }
 </style>
@@ -69,7 +69,8 @@
     </div>
 
     <div class="card">
-      <h2>Item List</h2>
+      <h2>Sales Loss Item List</h2>
+      <p class="msg" id="itemMsg"></p>
       <div class="table-wrap">
         <table>
           <thead>
@@ -108,7 +109,8 @@
   <div id="manage" hidden>
     <div class="actions" style="margin-bottom:12px">
       <button type="button" id="tabParty">👥 Party List</button>
-      <button type="button" class="gray" id="tabItem">📦 Item List</button>
+      <button type="button" class="gray" id="tabItem">📦 Sales Loss Item List</button>
+      <button type="button" class="gray" id="tabCat">🗂 Item List</button>
     </div>
     <div id="partyTab">
     <form id="partyForm">
@@ -148,6 +150,19 @@
         </table>
       </div>
       <p id="itemShown"></p>
+    </div>
+    <div id="catTab" hidden>
+      <div class="actions">
+        <input type="search" id="catSearch" placeholder="Brand, Part বা Item দিয়ে খুঁজুন">
+        <button type="button" class="gray" id="catRefresh">🔄 Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Brand</th><th>Part Number</th><th>Item Name</th><th>Model Name</th><th></th></tr></thead>
+          <tbody id="catRows"></tbody>
+        </table>
+      </div>
+      <p id="catShown"></p>
     </div>
   </div>
   <p class="msg" id="pMsg"></p>
@@ -250,6 +265,46 @@
     return select;
   }
 
+  // ---- Item_List থেকে auto fill ----
+  let catalog = new Map();   // "BRAND|PART" -> [{ item, model }]
+  const partKey = (brand, part) => brand.trim().toUpperCase() + "|" + part.replace(/\s+/g, "").toUpperCase();
+
+  function fillItem(tr) {
+    const get = c => tr.querySelector("." + c);
+    const found = catalog.get(partKey(get("brand").value, get("part").value)) || [];
+    ["item", "model"].forEach(field => {
+      const input = get(field);
+      const options = [...new Set(found.map(f => f[field]).filter(Boolean))];
+      input.list.replaceChildren(...options.map(v => new Option(v)));
+      // হাতে লেখা কিছু থাকলে বদলায় না
+      if (input.value && !input.dataset.auto) return;
+      input.value = options.length === 1 ? options[0] : "";
+      input.dataset.auto = input.value ? "1" : "";
+      input.placeholder = options.length > 1 ? "বেছে নিন / লিখুন" : "";
+    });
+  }
+
+  async function loadItems() {
+    show("itemMsg", "Item list load হচ্ছে...", true);
+    try {
+      const json = await (await fetch(API + "?action=items")).json();
+      if (!json.ok || !json.items) throw new Error(json.error || "Code.gs-এর নতুন version deploy করুন");
+      catalog = new Map();
+      json.items.forEach(([brand, part, item, model]) => {
+        if (!part.trim()) return;
+        const key = partKey(brand, part);
+        if (!catalog.has(key)) catalog.set(key, []);
+        catalog.get(key).push({ item: item.trim(), model: model.trim() });
+      });
+      show("itemMsg", "✔ " + json.items.length + " টি item load হয়েছে", true);
+      [...$("items").rows].forEach(fillItem);
+    } catch (err) {
+      show("itemMsg", "Item list load হয়নি, হাতে লিখুন। (" + err.message + ")");
+    }
+  }
+
+  let listId = 0;
+
   function addItem() {
     const tr = $("items").insertRow();
     tr.insertCell();
@@ -258,6 +313,15 @@
       const input = document.createElement("input");
       input.className = field;
       input.required = true;
+      input.autocomplete = "off";
+      if (field === "item" || field === "model") {
+        const list = document.createElement("datalist");
+        list.id = "list" + (++listId);
+        input.setAttribute("list", list.id);
+        input.addEventListener("input", () => input.dataset.auto = "");
+        tr.insertCell().append(input, list);
+        return;
+      }
       if (field === "qty") { input.type = "number"; input.min = "1"; }
       tr.insertCell().appendChild(input);
     });
@@ -293,7 +357,10 @@
   $("prefix").addEventListener("change", codeChanged);
   $("pCode").addEventListener("input", () => cleanCode("pPrefix", "pCode"));
   $("add").onclick = () => addItem().querySelector("select").focus();
-  $("items").addEventListener("input", renumber);
+  $("items").addEventListener("input", e => {
+    if (e.target.matches(".brand, .part")) fillItem(e.target.closest("tr"));
+    renumber();
+  });
 
   $("form").addEventListener("submit", async e => {
     e.preventDefault();
@@ -312,6 +379,11 @@
         date: $("date").value,
         partyCode: fullCode("prefix", "code"),
         items
+      });
+      // নতুন part এই page-এও সাথে সাথে auto fill হবে
+      items.forEach(i => {
+        const key = partKey(i.brand, i.part);
+        if (!catalog.has(key)) catalog.set(key, [{ item: i.item, model: i.model }]);
       });
       resetForm();
       show("saveMsg", "✔ Sheet-এ save হয়েছে", true);
@@ -456,17 +528,76 @@
     }, "✔ Delete হয়েছে");
   }
 
-  function openTab(item) {
-    $("partyTab").hidden = item;
-    $("itemTab").hidden = !item;
-    $("tabParty").classList.toggle("gray", item);
-    $("tabItem").classList.toggle("gray", !item);
-    show("pMsg", "");
-    if (item) run(refreshItems, "");
+  // ---- Google Sheet-এর Item List (Admin) ----
+  let catRows = [];
+
+  async function refreshCat() {
+    catRows = (await post({ action: "catList", adminPass })).items;
+    renderCat();
   }
 
-  $("tabParty").onclick = () => openTab(false);
-  $("tabItem").onclick = () => openTab(true);
+  function renderCat() {
+    const q = $("catSearch").value.trim().toLowerCase();
+    const matches = catRows.filter(x => x.values.join(" ").toLowerCase().includes(q));
+    $("catRows").innerHTML = "";
+    matches.slice(0, 100).forEach(x => {
+      const tr = $("catRows").insertRow();
+      x.values.forEach(v => tr.insertCell().textContent = v);
+      const cell = tr.insertCell();
+      cell.style.whiteSpace = "nowrap";
+      cell.append(button("✏️", "small", () => editCat(tr, x)), " ",
+                  button("🗑", "del small", () => removeCat(x)));
+    });
+    $("catShown").textContent = "দেখাচ্ছে " + Math.min(matches.length, 100) + " / " + matches.length;
+  }
+
+  // বদলের পর Sheet থেকে আবার আনে, auto fill-ও update হয়
+  async function changeCat(data) {
+    await post({ ...data, adminPass });
+    await refreshCat();
+    await loadItems();
+  }
+
+  function editCat(tr, x) {
+    const inputs = x.values.map((v, i) => {
+      let input = document.createElement("input");
+      if (i === 0) {
+        input = brandSelect();
+        if (v && !BRANDS.includes(v)) input.add(new Option(v, v));
+      }
+      input.value = v;
+      tr.cells[i].replaceChildren(input);
+      return input;
+    });
+    tr.cells[4].replaceChildren(
+      button("💾", "green small", () => {
+        const values = inputs.map(input => input.value.trim());
+        if (!values[0] || !values[1] || !values[2]) { show("pMsg", "Brand, Part Number ও Item Name দিন"); return; }
+        run(() => changeCat({ action: "catUpdate", row: x.row, old: x.values, values }), "✔ Update হয়েছে");
+      }), " ",
+      button("✕", "gray small", renderCat));
+  }
+
+  function removeCat(x) {
+    if (!confirm(x.values[0] + " - " + x.values[1] + " - " + x.values[2] + "\n\nItem List থেকে delete করবেন?")) return;
+    run(() => changeCat({ action: "catDelete", row: x.row, old: x.values }), "✔ Delete হয়েছে");
+  }
+
+  function openTab(name) {
+    [["party", "tabParty"], ["item", "tabItem"], ["cat", "tabCat"]].forEach(([tab, btn]) => {
+      $(tab + "Tab").hidden = tab !== name;
+      $(btn).classList.toggle("gray", tab !== name);
+    });
+    show("pMsg", "");
+    if (name === "item") run(refreshItems, "");
+    if (name === "cat") run(refreshCat, "");
+  }
+
+  $("tabParty").onclick = () => openTab("party");
+  $("tabItem").onclick = () => openTab("item");
+  $("tabCat").onclick = () => openTab("cat");
+  $("catRefresh").onclick = () => run(refreshCat, "");
+  $("catSearch").addEventListener("input", renderCat);
   $("itemRefresh").onclick = () => run(refreshItems, "");
   $("itemSearch").addEventListener("input", renderItems);
 
@@ -488,6 +619,7 @@
 
   resetForm();
   loadParties();
+  loadItems();
 </script>
 </body>
 </html>
