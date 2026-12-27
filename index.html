@@ -175,6 +175,8 @@
 
   let parties = {};      // code -> "Name_Address"
   let loading = true;
+  let partiesOk = false;
+  let typedFor = "";      // কোন নতুন code-এর জন্য নাম লেখা হচ্ছে
   let adminPass = "";
   let adminList = [];
   let editing = null;    // edit করা হচ্ছে যে party
@@ -219,9 +221,20 @@
     const code = fullCode("prefix", "code");
     const found = Object.hasOwn(parties, code);
     const p = found ? split(parties[code]) : { name: "", address: "" };
-    $("name").value = p.name;
-    $("address").value = p.address;
-    show("msg", found || !code ? "" : loading ? "Party list load হচ্ছে..." : "এই Party Code পাওয়া যায়নি");
+    // পুরো ৪ সংখ্যার code না পাওয়া গেলে নাম ও ঠিকানা হাতে লেখা যায়
+    const isNew = !found && partiesOk && /^\d{4}$/.test($("code").value);
+    if (found) {
+      $("name").value = p.name;
+      $("address").value = p.address;
+      typedFor = "";
+    } else if (!isNew || typedFor !== code) {
+      $("name").value = "";
+      $("address").value = "";
+      typedFor = isNew ? code : "";
+    }
+    $("name").readOnly = $("address").readOnly = !isNew;
+    show("msg", found || !code ? "" : loading ? "Party list load হচ্ছে..."
+      : isNew ? "নতুন Party: Name ও Address লিখুন, Save করলে Party List-এ যোগ হবে" : "এই Party Code পাওয়া যায়নি", isNew);
   }
 
   async function loadParties() {
@@ -235,6 +248,7 @@
       const json = await (await fetch(API + "?action=parties")).json();
       if (!json.ok) throw new Error(json.error);
       parties = json.parties;
+      partiesOk = true;
       loading = false;
       fillParty();
     } catch (err) {
@@ -347,6 +361,8 @@
     const n = new Date();
     n.setMinutes(n.getMinutes() - n.getTimezoneOffset());
     $("date").value = n.toISOString().slice(0, 10);
+    typedFor = "";
+    $("name").readOnly = $("address").readOnly = true;
     entryId = Date.now() + "-" + Math.random().toString(36).slice(2, 8);
     show("msg", "");
     addItem();
@@ -365,7 +381,12 @@
   $("form").addEventListener("submit", async e => {
     e.preventDefault();
     fillParty();
-    if (!$("name").value) { $("code").focus(); return; }
+    const code = fullCode("prefix", "code");
+    const partyName = $("name").value.trim();
+    const partyAddress = $("address").value.replace(/_/g, " ").trim();
+    if (!partyName) { $($("name").readOnly ? "code" : "name").focus(); return; }
+    const isNew = !Object.hasOwn(parties, code);
+    if (isNew && !confirm("নতুন Party যোগ হবে:\n" + code + "\n" + partyName + "\n" + partyAddress + "\n\nঠিক আছে?")) return;
     const items = [...$("items").rows].map(tr => {
       const get = c => tr.querySelector("." + c).value.trim();
       return { brand: get("brand"), part: get("part"), item: get("item"), model: get("model"), qty: Number(get("qty")) };
@@ -377,7 +398,9 @@
         action: "salesLoss",
         entryId,
         date: $("date").value,
-        partyCode: fullCode("prefix", "code"),
+        partyCode: code,
+        partyName,
+        partyAddress,
         items
       });
       // নতুন part এই page-এও সাথে সাথে auto fill হবে
@@ -385,6 +408,7 @@
         const key = partKey(i.brand, i.part);
         if (!catalog.has(key)) catalog.set(key, [{ item: i.item, model: i.model }]);
       });
+      if (isNew) parties[code] = partyName + (partyAddress ? "_" + partyAddress : "");
       resetForm();
       show("saveMsg", "✔ Sheet-এ save হয়েছে", true);
     } catch (err) {
