@@ -73,7 +73,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>SL</th><th>Part Number</th><th>Item Name</th><th>Model Name</th><th>Qty</th><th></th></tr>
+            <tr><th>SL</th><th>Brand Name</th><th>Part Number</th><th>Item Name</th><th>Model Name</th><th>Qty</th><th></th></tr>
           </thead>
           <tbody id="items"></tbody>
         </table>
@@ -143,7 +143,7 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Date</th><th>Party Code</th><th>Party Name</th><th>Part Number</th><th>Item Name</th><th>Model</th><th>Qty</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Party Code</th><th>Party Name</th><th>Brand</th><th>Part Number</th><th>Item Name</th><th>Model</th><th>Qty</th><th></th></tr></thead>
           <tbody id="itemRows"></tbody>
         </table>
       </div>
@@ -238,9 +238,22 @@
     $("total").textContent = total;
   }
 
+  const BRANDS = ["BAJAJ", "HERO", "HONDA", "SUZUKI", "TVS", "YAMAHA"];
+
+  function brandSelect(value) {
+    const select = document.createElement("select");
+    select.className = "brand";
+    select.required = true;
+    select.add(new Option("-- Brand --", ""));
+    BRANDS.forEach(b => select.add(new Option(b, b)));
+    select.value = value || "";
+    return select;
+  }
+
   function addItem() {
     const tr = $("items").insertRow();
     tr.insertCell();
+    tr.insertCell().appendChild(brandSelect());
     ["part", "item", "model", "qty"].forEach(field => {
       const input = document.createElement("input");
       input.className = field;
@@ -279,7 +292,7 @@
   $("code").addEventListener("input", codeChanged);
   $("prefix").addEventListener("change", codeChanged);
   $("pCode").addEventListener("input", () => cleanCode("pPrefix", "pCode"));
-  $("add").onclick = () => addItem().querySelector("input").focus();
+  $("add").onclick = () => addItem().querySelector("select").focus();
   $("items").addEventListener("input", renumber);
 
   $("form").addEventListener("submit", async e => {
@@ -288,7 +301,7 @@
     if (!$("name").value) { $("code").focus(); return; }
     const items = [...$("items").rows].map(tr => {
       const get = c => tr.querySelector("." + c).value.trim();
-      return { part: get("part"), item: get("item"), model: get("model"), qty: Number(get("qty")) };
+      return { brand: get("brand"), part: get("part"), item: get("item"), model: get("model"), qty: Number(get("qty")) };
     });
     $("save").disabled = true;
     show("saveMsg", "Save হচ্ছে...", true);
@@ -417,16 +430,16 @@
     const inputs = [];
     x.values.forEach((v, i) => {
       if (i === 2) return; // Party Name code থেকে আসে
-      const input = document.createElement("input");
+      const input = i === 3 ? brandSelect() : document.createElement("input");
       input.value = v;
-      if (i === 6) { input.type = "number"; input.min = "1"; }
+      if (i === 7) { input.type = "number"; input.min = "1"; }
       tr.cells[i].replaceChildren(input);
       inputs[i] = input;
     });
-    tr.cells[7].replaceChildren(
+    tr.cells[8].replaceChildren(
       button("💾", "green small", () => {
         const values = x.values.map((v, i) => inputs[i] ? inputs[i].value.trim() : v);
-        if (values.some(v => !v) || !(Number(values[6]) > 0)) { show("pMsg", "সব ঘর পূরণ করুন"); return; }
+        if (values.some(v => !v) || !(Number(values[7]) > 0)) { show("pMsg", "সব ঘর পূরণ করুন"); return; }
         run(async () => {
           await post({ action: "itemUpdate", adminPass, row: x.row, old: x.values, values });
           await refreshItems();
@@ -436,7 +449,7 @@
   }
 
   function removeItem(x) {
-    if (!confirm(x.values[1] + " - " + x.values[4] + " (Qty " + x.values[6] + ")\n\nএই item delete করবেন?")) return;
+    if (!confirm(x.values[1] + " - " + x.values[5] + " (Qty " + x.values[7] + ")\n\nএই item delete করবেন?")) return;
     run(async () => {
       await post({ action: "itemDelete", adminPass, row: x.row, old: x.values });
       await refreshItems();
