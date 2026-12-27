@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Loss Entry</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, "Noto Sans Bengali", sans-serif; background: #f3f5f8; color: #1f2933; padding: 16px; }
+  main { max-width: 950px; margin: auto; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.1rem; margin-bottom: 10px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .full { grid-column: 1 / -1; }
+  label { display: block; font-size: .85rem; font-weight: 600; }
+  input { width: 100%; padding: 9px; border: 1px solid #cbd2d9; border-radius: 6px; font: inherit; }
+  label input { margin-top: 4px; }
+  .codebox { display: flex; gap: 6px; margin-top: 4px; }
+  select { padding: 9px; border: 1px solid #cbd2d9; border-radius: 6px; font: inherit; background: #fff; }
+  input[readonly] { background: #eef2f7; }
+  .msg { font-size: .9rem; color: #dc2626; margin-top: 8px; overflow-wrap: anywhere; }
+  .msg.ok { color: #16a34a; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: 6px; border-bottom: 1px solid #e4e7eb; text-align: left; }
+  th { background: #f8fafc; white-space: nowrap; }
+  #items input { min-width: 110px; }
+  button { padding: 10px 14px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  button.green { background: #16a34a; }
+  button.gray { background: #64748b; }
+  button.del { background: #dc2626; }
+  button.small { padding: 6px 10px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  .actions input { width: auto; }
+  dialog { width: min(1000px, 96vw); max-height: 90vh; margin: auto; border: 0; border-radius: 10px; padding: 16px; }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  #itemRows input { min-width: 90px; padding: 6px; }
+  [hidden] { display: none !important; }
+  @media print { header button, .actions, .del, dialog { display: none !important; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>📉 Sales Loss Entry</h1>
+    <div>
+      <a href="report.html">📊 Report</a>&nbsp;
+      <button type="button" id="openParty">⚙ Admin Panel</button>
+    </div>
+  </header>
+
+  <form id="form">
+    <div class="card">
+      <div class="grid">
+        <label>Date<input type="date" id="date" required></label>
+        <div><label for="code">Party Code</label>
+          <div class="codebox">
+            <select id="prefix" aria-label="Code type"><option>TVS</option><option>MAPL</option></select>
+            <input type="text" id="code" inputmode="numeric" placeholder="0000" autocomplete="off" required>
+          </div>
+        </div>
+        <label>Party Name<input type="text" id="name" readonly></label>
+        <label class="full">Address<input type="text" id="address" readonly></label>
+      </div>
+      <p class="msg" id="msg"></p>
+    </div>
+
+    <div class="card">
+      <h2>Item List</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>SL</th><th>Part Number</th><th>Item Name</th><th>Model Name</th><th>Qty</th><th></th></tr>
+          </thead>
+          <tbody id="items"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button type="button" id="add">+ Add New Item</button>
+        <strong>Total Qty: <span id="total">0</span></strong>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="actions">
+        <button type="submit" class="green" id="save">💾 Save</button>
+        <button type="button" class="gray" onclick="window.print()">🖨 Print</button>
+      </div>
+      <p class="msg" id="saveMsg"></p>
+    </div>
+  </form>
+</main>
+
+<dialog id="dialog">
+  <header>
+    <h2>Admin Panel</h2>
+    <button type="button" class="gray small" id="closeParty">✕ বন্ধ</button>
+  </header>
+
+  <form id="login" class="actions">
+    <input type="password" id="adminPass" placeholder="Admin Password" required autocomplete="off">
+    <button type="submit">Login</button>
+  </form>
+
+  <div id="manage" hidden>
+    <div class="actions" style="margin-bottom:12px">
+      <button type="button" id="tabParty">👥 Party List</button>
+      <button type="button" class="gray" id="tabItem">📦 Item List</button>
+    </div>
+    <div id="partyTab">
+    <form id="partyForm">
+      <div class="grid">
+        <div><label for="pCode">Party Code</label>
+          <div class="codebox">
+            <select id="pPrefix" aria-label="Code type"><option>TVS</option><option>MAPL</option></select>
+            <input type="text" id="pCode" inputmode="numeric" placeholder="0000" autocomplete="off" required>
+          </div>
+        </div>
+        <label>Party Name<input type="text" id="pName" required></label>
+        <label class="full">Address<input type="text" id="pAddress"></label>
+      </div>
+      <div class="actions">
+        <button type="submit" class="green" id="pSave">+ Add Party</button>
+        <button type="button" class="gray" id="pCancel" hidden>Cancel</button>
+      </div>
+    </form>
+    <div class="actions"><input type="search" id="search" placeholder="Code বা Name দিয়ে খুঁজুন"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Party Name</th><th>Address</th><th></th></tr></thead>
+        <tbody id="partyRows"></tbody>
+      </table>
+    </div>
+    <p id="shown"></p>
+    </div>
+    <div id="itemTab" hidden>
+      <div class="actions">
+        <input type="search" id="itemSearch" placeholder="Code, Part বা Item দিয়ে খুঁজুন">
+        <button type="button" class="gray" id="itemRefresh">🔄 Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Party Code</th><th>Party Name</th><th>Part Number</th><th>Item Name</th><th>Model</th><th>Qty</th><th></th></tr></thead>
+          <tbody id="itemRows"></tbody>
+        </table>
+      </div>
+      <p id="itemShown"></p>
+    </div>
+  </div>
+  <p class="msg" id="pMsg"></p>
+</dialog>
+
+<script>
+  // Sales Los Sheet-এর Web app URL নিচের quote-এর ভেতরে বসান
+  const API = "https://script.google.com/macros/s/AKfycbxAjAGloIk8YvnJAxk1_jvDpaeNjbQox6-2qn_8RuGTTZ33t9MKz_jJe9FxpyR814yy/exec";
+  const $ = id => document.getElementById(id);
+
+  let parties = {};      // code -> "Name_Address"
+  let loading = true;
+  let adminPass = "";
+  let adminList = [];
+  let editing = null;    // edit করা হচ্ছে যে party
+  let entryId = "";      // একই entry দুইবার save হওয়া ঠেকায়
+
+  // "Name_Address" আলাদা করা
+  function split(full) {
+    const s = String(full || "").trim();
+    const cut = s.lastIndexOf("_");
+    return cut > 0 ? { name: s.slice(0, cut).trim(), address: s.slice(cut + 1).trim() } : { name: s, address: "" };
+  }
+
+  function show(id, text, ok) {
+    $(id).textContent = text;
+    $(id).classList.toggle("ok", !!ok);
+  }
+
+  // Content-Type না দিলে Apps Script-এ CORS সমস্যা হয় না
+  async function post(data) {
+    if (!API) throw new Error("HTML-এ API URL বসানো হয়নি");
+    const res = await fetch(API, { method: "POST", body: JSON.stringify(data) });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || "Server error");
+    return json;
+  }
+
+  // dropdown + সংখ্যা মিলিয়ে পুরো code (যেমন TVS-1490)
+  function fullCode(prefixId, inputId) {
+    const digits = $(inputId).value.trim();
+    return digits ? $(prefixId).value + "-" + digits : "";
+  }
+
+  // শুধু ৪টা সংখ্যা রাখে; "MAPL-5316" paste করলে dropdown-ও বদলায়
+  function cleanCode(prefixId, inputId) {
+    const value = $(inputId).value.toUpperCase();
+    const found = value.match(/TVS|MAPL/);
+    if (found) $(prefixId).value = found[0];
+    if (!/^(T|TV|M|MA|MAP)$/.test(value)) $(inputId).value = value.replace(/\D/g, "").slice(0, 4);
+  }
+
+  function fillParty() {
+    const code = fullCode("prefix", "code");
+    const found = Object.hasOwn(parties, code);
+    const p = found ? split(parties[code]) : { name: "", address: "" };
+    $("name").value = p.name;
+    $("address").value = p.address;
+    show("msg", found || !code ? "" : loading ? "Party list load হচ্ছে..." : "এই Party Code পাওয়া যায়নি");
+  }
+
+  async function loadParties() {
+    loading = true;
+    if (!API) {
+      loading = false;
+      show("msg", "HTML ফাইলে API URL বসানো হয়নি");
+      return;
+    }
+    try {
+      const json = await (await fetch(API + "?action=parties")).json();
+      if (!json.ok) throw new Error(json.error);
+      parties = json.parties;
+      loading = false;
+      fillParty();
+    } catch (err) {
+      loading = false;
+      show("msg", "Party list load হয়নি। Internet check করে page reload দিন। (" + err.message + ")");
+    }
+  }
+
+  // ---- Item list ----
+  function renumber() {
+    let total = 0;
+    [...$("items").rows].forEach((tr, i) => {
+      tr.cells[0].textContent = i + 1;
+      total += Number(tr.querySelector(".qty").value) || 0;
+    });
+    $("total").textContent = total;
+  }
+
+  function addItem() {
+    const tr = $("items").insertRow();
+    tr.insertCell();
+    ["part", "item", "model", "qty"].forEach(field => {
+      const input = document.createElement("input");
+      input.className = field;
+      input.required = true;
+      if (field === "qty") { input.type = "number"; input.min = "1"; }
+      tr.insertCell().appendChild(input);
+    });
+    tr.insertCell().appendChild(button("✕", "del small", () => {
+      if ($("items").rows.length > 1) { tr.remove(); renumber(); }
+    }));
+    renumber();
+    return tr;
+  }
+
+  function button(text, cls, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.className = cls;
+    b.onclick = onClick;
+    return b;
+  }
+
+  function resetForm() {
+    ["code", "name", "address"].forEach(id => $(id).value = "");
+    $("items").innerHTML = "";
+    const n = new Date();
+    n.setMinutes(n.getMinutes() - n.getTimezoneOffset());
+    $("date").value = n.toISOString().slice(0, 10);
+    entryId = Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    show("msg", "");
+    addItem();
+  }
+
+  const codeChanged = () => { cleanCode("prefix", "code"); fillParty(); show("saveMsg", ""); };
+  $("code").addEventListener("input", codeChanged);
+  $("prefix").addEventListener("change", codeChanged);
+  $("pCode").addEventListener("input", () => cleanCode("pPrefix", "pCode"));
+  $("add").onclick = () => addItem().querySelector("input").focus();
+  $("items").addEventListener("input", renumber);
+
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault();
+    fillParty();
+    if (!$("name").value) { $("code").focus(); return; }
+    const items = [...$("items").rows].map(tr => {
+      const get = c => tr.querySelector("." + c).value.trim();
+      return { part: get("part"), item: get("item"), model: get("model"), qty: Number(get("qty")) };
+    });
+    $("save").disabled = true;
+    show("saveMsg", "Save হচ্ছে...", true);
+    try {
+      await post({
+        action: "salesLoss",
+        entryId,
+        date: $("date").value,
+        partyCode: fullCode("prefix", "code"),
+        items
+      });
+      resetForm();
+      show("saveMsg", "✔ Sheet-এ save হয়েছে", true);
+    } catch (err) {
+      show("saveMsg", "Save নিশ্চিত হয়নি: " + err.message + "। আবার Save চাপুন।");
+    }
+    $("save").disabled = false;
+  });
+
+  // ---- Party List (Admin) ----
+  async function refreshList() {
+    adminList = (await post({ action: "partyList", adminPass })).list;
+    parties = Object.fromEntries(adminList.map(p => [p.code, p.name]));
+    renderList();
+    fillParty();
+  }
+
+  function renderList() {
+    const q = $("search").value.trim().toLowerCase();
+    const matches = adminList.filter(p => (p.code + " " + p.name).toLowerCase().includes(q));
+    $("partyRows").innerHTML = "";
+    matches.slice(0, 50).forEach(p => {
+      const tr = $("partyRows").insertRow();
+      const s = split(p.name);
+      [p.code, s.name, s.address].forEach(v => tr.insertCell().textContent = v);
+      const cell = tr.insertCell();
+      cell.style.whiteSpace = "nowrap";
+      cell.append(button("✏️", "small", () => startEdit(p)), " ",
+                  button("🗑", "del small", () => removeParty(p)));
+    });
+    $("shown").textContent = "দেখাচ্ছে " + Math.min(matches.length, 50) + " / " + matches.length;
+  }
+
+  function startEdit(p) {
+    editing = p;
+    const s = split(p.name);
+    [$("pPrefix").value, $("pCode").value] = p.code.split("-");
+    $("pName").value = s.name;
+    $("pAddress").value = s.address;
+    $("pSave").textContent = "💾 Update";
+    $("pCancel").hidden = false;
+    show("pMsg", "");
+    $("pName").focus();
+  }
+
+  function cancelEdit() {
+    editing = null;
+    $("partyForm").reset();
+    $("pSave").textContent = "+ Add Party";
+    $("pCancel").hidden = true;
+  }
+
+  async function run(task, success) {
+    show("pMsg", "অপেক্ষা করুন...", true);
+    $("pSave").disabled = true;
+    try {
+      await task();
+      show("pMsg", success, true);
+    } catch (err) {
+      show("pMsg", err.message);
+    }
+    $("pSave").disabled = false;
+  }
+
+  function removeParty(p) {
+    if (!confirm(p.code + " - " + p.name + "\n\nএই party delete করবেন?")) return;
+    run(async () => {
+      await post({ action: "partyDelete", adminPass, code: p.code });
+      cancelEdit();
+      await refreshList();
+    }, "✔ Delete হয়েছে");
+  }
+
+  $("partyForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const address = $("pAddress").value.trim();
+    const data = {
+      action: editing ? "partyUpdate" : "partyAdd",
+      adminPass,
+      code: fullCode("pPrefix", "pCode"),
+      name: $("pName").value.trim() + (address ? "_" + address : ""),
+      phone: editing ? editing.phone : "",   // Sheet-এর আগের number অক্ষত থাকে
+      oldCode: editing ? editing.code : ""
+    };
+    run(async () => {
+      await post(data);
+      cancelEdit();
+      await refreshList();
+    }, "✔ Save হয়েছে");
+  });
+
+  // ---- Item List (Admin) ----
+  let savedItems = [];
+
+  async function refreshItems() {
+    savedItems = (await post({ action: "itemList", adminPass })).items;
+    renderItems();
+  }
+
+  function renderItems() {
+    const q = $("itemSearch").value.trim().toLowerCase();
+    const matches = savedItems.filter(x => x.values.join(" ").toLowerCase().includes(q));
+    $("itemRows").innerHTML = "";
+    matches.slice(0, 100).forEach(x => {
+      const tr = $("itemRows").insertRow();
+      x.values.forEach(v => tr.insertCell().textContent = v);
+      const cell = tr.insertCell();
+      cell.style.whiteSpace = "nowrap";
+      cell.append(button("✏️", "small", () => editItem(tr, x)), " ",
+                  button("🗑", "del small", () => removeItem(x)));
+    });
+    $("itemShown").textContent = "দেখাচ্ছে " + Math.min(matches.length, 100) + " / " + matches.length;
+  }
+
+  function editItem(tr, x) {
+    const inputs = [];
+    x.values.forEach((v, i) => {
+      if (i === 2) return; // Party Name code থেকে আসে
+      const input = document.createElement("input");
+      input.value = v;
+      if (i === 6) { input.type = "number"; input.min = "1"; }
+      tr.cells[i].replaceChildren(input);
+      inputs[i] = input;
+    });
+    tr.cells[7].replaceChildren(
+      button("💾", "green small", () => {
+        const values = x.values.map((v, i) => inputs[i] ? inputs[i].value.trim() : v);
+        if (values.some(v => !v) || !(Number(values[6]) > 0)) { show("pMsg", "সব ঘর পূরণ করুন"); return; }
+        run(async () => {
+          await post({ action: "itemUpdate", adminPass, row: x.row, old: x.values, values });
+          await refreshItems();
+        }, "✔ Update হয়েছে");
+      }), " ",
+      button("✕", "gray small", renderItems));
+  }
+
+  function removeItem(x) {
+    if (!confirm(x.values[1] + " - " + x.values[4] + " (Qty " + x.values[6] + ")\n\nএই item delete করবেন?")) return;
+    run(async () => {
+      await post({ action: "itemDelete", adminPass, row: x.row, old: x.values });
+      await refreshItems();
+    }, "✔ Delete হয়েছে");
+  }
+
+  function openTab(item) {
+    $("partyTab").hidden = item;
+    $("itemTab").hidden = !item;
+    $("tabParty").classList.toggle("gray", item);
+    $("tabItem").classList.toggle("gray", !item);
+    show("pMsg", "");
+    if (item) run(refreshItems, "");
+  }
+
+  $("tabParty").onclick = () => openTab(false);
+  $("tabItem").onclick = () => openTab(true);
+  $("itemRefresh").onclick = () => run(refreshItems, "");
+  $("itemSearch").addEventListener("input", renderItems);
+
+  $("login").addEventListener("submit", e => {
+    e.preventDefault();
+    adminPass = $("adminPass").value;
+    run(async () => {
+      await refreshList();
+      $("adminPass").value = "";
+      $("login").hidden = true;
+      $("manage").hidden = false;
+    }, "");
+  });
+
+  $("openParty").onclick = () => $("dialog").showModal();
+  $("closeParty").onclick = () => $("dialog").close();
+  $("pCancel").onclick = cancelEdit;
+  $("search").addEventListener("input", renderList);
+
+  resetForm();
+  loadParties();
+</script>
+</body>
+</html>

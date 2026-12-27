@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Loss Report</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, "Noto Sans Bengali", sans-serif; background: #f3f5f8; color: #1f2933; padding: 16px; }
+  main { max-width: 1100px; margin: auto; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  h1 { font-size: 1.5rem; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  label { font-size: .85rem; font-weight: 600; }
+  input, select { display: block; margin-top: 4px; padding: 9px; border: 1px solid #cbd2d9; border-radius: 6px; font: inherit; background: #fff; }
+  button, a.btn { padding: 10px 14px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font: inherit; cursor: pointer; text-decoration: none; }
+  button.gray, a.btn { background: #64748b; }
+  button:disabled { opacity: .6; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .summary .card { margin: 0; }
+  .summary strong { display: block; font-size: 1.6rem; color: #dc2626; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: 7px; border-bottom: 1px solid #e4e7eb; text-align: left; }
+  th { background: #f8fafc; white-space: nowrap; }
+  .msg { color: #dc2626; margin-top: 8px; }
+  #period { margin-bottom: 8px; font-size: .9rem; }
+  [hidden] { display: none !important; }
+  @media print { .noprint { display: none !important; } body { background: #fff; padding: 0; } .card { box-shadow: none; padding: 8px 0; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>📊 Sales Loss Report</h1>
+    <a class="btn noprint" href="sales-loss.html">← Entry Form</a>
+  </header>
+
+  <p class="msg" id="msg"></p>
+
+  <div id="report">
+    <div class="card noprint">
+      <div class="row">
+        <label>From<input type="date" id="from"></label>
+        <label>To<input type="date" id="to"></label>
+        <label>খুঁজুন<input type="search" id="search" placeholder="Party, Part, Item..."></label>
+        <label>Report Type
+          <select id="type">
+            <option value="detail">Details</option>
+            <option value="party">Party wise</option>
+            <option value="part">Part wise</option>
+          </select>
+        </label>
+        <button type="button" id="refresh">🔄 Refresh</button>
+        <button type="button" class="gray" onclick="window.print()">🖨 Print</button>
+        <button type="button" class="gray" id="csv">⬇ CSV</button>
+      </div>
+      <p class="msg" id="note"></p>
+    </div>
+
+    <div class="summary">
+      <div class="card">Total Qty<strong id="sQty">0</strong></div>
+      <div class="card">Total Line<strong id="sLine">0</strong></div>
+      <div class="card">Party<strong id="sParty">0</strong></div>
+      <div class="card">Part Number<strong id="sPart">0</strong></div>
+    </div>
+
+    <div class="card">
+      <p id="period"></p>
+      <div class="table-wrap">
+        <table><thead id="head"></thead><tbody id="body"></tbody></table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  const API = "https://script.google.com/macros/s/AKfycbxAjAGloIk8YvnJAxk1_jvDpaeNjbQox6-2qn_8RuGTTZ33t9MKz_jJe9FxpyR814yy/exec";
+  const $ = id => document.getElementById(id);
+  let data = [];
+  let table = [];   // এখন যা দেখাচ্ছে (header সহ)
+
+  async function load() {
+    const res = await fetch(API, { method: "POST", body: JSON.stringify({ action: "report" }) });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error);
+    data = json.items.map(x => {
+      const [date, code, name, part, item, model, qty] = x.values;
+      return { date, code, name, part, item, model, qty: Number(qty) || 0 };
+    });
+    $("note").textContent = data.length >= 20000 ? "সতর্কতা: শুধু শেষ " + data.length + "টা row দেখানো হচ্ছে" : "";
+    render();
+  }
+
+  // একই key-এর qty যোগ করে
+  function group(rows, key, columns) {
+    const map = new Map();
+    rows.forEach(r => {
+      const k = r[key].trim().toUpperCase();
+      const g = map.get(k) || { cells: columns.map(c => r[c]), line: 0, qty: 0 };
+      g.line++;
+      g.qty += r.qty;
+      map.set(k, g);
+    });
+    return [...map.values()].sort((a, b) => b.qty - a.qty).map(g => [...g.cells, g.line, g.qty]);
+  }
+
+  function render() {
+    const from = $("from").value, to = $("to").value;
+    const q = $("search").value.trim().toLowerCase();
+    const rows = data.filter(r =>
+      (!from || r.date >= from) && (!to || r.date <= to) &&
+      [r.code, r.name, r.part, r.item, r.model].join(" ").toLowerCase().includes(q));
+
+    const type = $("type").value;
+    if (type === "party") {
+      table = [["Party Code", "Party Name", "Total Line", "Total Qty"], ...group(rows, "code", ["code", "name"])];
+    } else if (type === "part") {
+      table = [["Part Number", "Item Name", "Model", "Total Line", "Total Qty"], ...group(rows, "part", ["part", "item", "model"])];
+    } else {
+      table = [["Date", "Party Code", "Party Name", "Part Number", "Item Name", "Model", "Qty"],
+        ...rows.slice().sort((a, b) => b.date.localeCompare(a.date))
+              .map(r => [r.date, r.code, r.name, r.part, r.item, r.model, r.qty])];
+    }
+
+    $("head").innerHTML = "";
+    $("body").innerHTML = "";
+    const headRow = $("head").insertRow();
+    table[0].forEach(t => {
+      const th = document.createElement("th");
+      th.textContent = t;
+      headRow.appendChild(th);
+    });
+    table.slice(1).forEach(r => {
+      const tr = $("body").insertRow();
+      r.forEach(v => tr.insertCell().textContent = v);
+    });
+    if (table.length === 1) {
+      const td = $("body").insertRow().insertCell();
+      td.colSpan = table[0].length;
+      td.textContent = "কোনো data নেই";
+    }
+
+    $("sQty").textContent = rows.reduce((s, r) => s + r.qty, 0);
+    $("sLine").textContent = rows.length;
+    $("sParty").textContent = new Set(rows.map(r => r.code)).size;
+    $("sPart").textContent = new Set(rows.map(r => r.part.trim().toUpperCase())).size;
+    $("period").textContent = "সময়কাল: " + (from || "শুরু") + " থেকে " + (to || "আজ পর্যন্ত");
+  }
+
+  async function refresh() {
+    $("refresh").disabled = true;
+    $("msg").textContent = "Load হচ্ছে...";
+    try {
+      await load();
+      $("msg").textContent = "";
+    } catch (err) {
+      $("msg").textContent = "Load হয়নি: " + err.message;
+    }
+    $("refresh").disabled = false;
+  }
+  $("refresh").onclick = refresh;
+
+  ["from", "to", "search", "type"].forEach(id => $(id).addEventListener("input", render));
+
+  $("csv").onclick = () => {
+    const esc = v => {
+      let s = String(v);
+      if (/^[=+\-@]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+    const text = table.map(r => r.map(esc).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }));
+    a.download = "sales-loss-report.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  refresh();
+</script>
+</body>
+</html>
